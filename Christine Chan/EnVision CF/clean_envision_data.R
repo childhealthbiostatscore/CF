@@ -334,10 +334,10 @@ hypo_symptoms$Date <- ymd(hypo_symptoms$Date)
 # Before calculating variables, remove some data that appears to be due to
 # poor sensor calibration per Christine's visual review.
 # CC0024
-cgm = read.csv(
+cgm <- read.csv(
   "./Christine Chan/EnVision CF/Data_Clean/CGM/Cleaned/CC0024_visit_1_arm_1_sensor_raw_data_upload.csv"
 )
-cgm$timestamp = parsedate::parse_date(cgm$timestamp, approx = FALSE)
+cgm$timestamp <- parsedate::parse_date(cgm$timestamp, approx = FALSE)
 cgm$sensorglucose[which(
   cgm$timestamp >= ymd("2020-02-24") & cgm$timestamp <= ymd("2020-02-28")
 )] <- NA
@@ -348,10 +348,10 @@ write.csv(
   na = ""
 )
 # MN0022
-cgm = read.csv(
+cgm <- read.csv(
   "./Christine Chan/EnVision CF/Data_Clean/CGM/Cleaned/MN0022_visit_1_arm_1_sensor_raw_data_upload.csv"
 )
-cgm$timestamp = parsedate::parse_date(cgm$timestamp, approx = FALSE)
+cgm$timestamp <- parsedate::parse_date(cgm$timestamp, approx = FALSE)
 cgm$sensorglucose[which(
   cgm$timestamp >= ymd_hms("2019-12-16 19:15:00") &
     cgm$timestamp <= (ymd_hms("2019-12-16 19:15:00") + hours(24))
