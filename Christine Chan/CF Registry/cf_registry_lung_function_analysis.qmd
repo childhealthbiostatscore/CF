@@ -7,14 +7,12 @@ format:
   html:
     toc: true
     toc-depth: 5
-    toc-float: true
     code-fold: true
     embed-resources: true
     fig-cap-location: top
     fig-width: 12
     fig-height: 9
     page-layout: full
-editor: source
 ---
 
 ```{r setup}
@@ -36,15 +34,15 @@ library(knitr)
 base_dir <- switch(
   Sys.info()["nodename"],
   "togo" = "/home/tvigers/Documents/Data",
-  "Tims-MacBook-Air.local" = "/Users/tvigers/Library/CloudStorage/OneDrive-TheUniversityofColoradoDenver/Vigers",
-  "Tims-Mac-mini.local" = "/Users/tvigers/Library/CloudStorage/OneDrive-TheUniversityofColoradoDenver/Vigers",
-  "Mac" = "/Users/tvigers/Library/CloudStorage/OneDrive-TheUniversityofColoradoDenver/Vigers",
-  "Tims-Mac-Studio.local" = "/Users/tvigers/Library/CloudStorage/OneDrive-TheUniversityofColoradoDenver/Vigers"
+  "Tims-Air" = "/Users/tim/Library/CloudStorage/OneDrive-TheUniversityofColoradoDenver/Vigers",
+  "Tims-Mac-mini.local" = "/Users/tim/Library/CloudStorage/OneDrive-TheUniversityofColoradoDenver/Vigers",
+  "Mac" = "/Users/tim/Library/CloudStorage/OneDrive-TheUniversityofColoradoDenver/Vigers",
+  "Tims-Mac-Studio.local" = "/Users/tim/Library/CloudStorage/OneDrive-TheUniversityofColoradoDenver/Vigers"
 )
 data_dir <- switch(
   Sys.info()["nodename"],
   "togo" = "/CF/Christine Chan/CF Registry",
-  "Tims-MacBook-Air.local" = "/CF/Christine Chan/CF Registry",
+  "Tims-Air" = "/CF/Christine Chan/CF Registry",
   "Tims-Mac-mini.local" = "/CF/Christine Chan/CF Registry",
   "Mac" = "/CF/Christine Chan/CF Registry",
   "Tims-Mac-Studio.local" = "/CF/Christine Chan/CF Registry"
@@ -58,6 +56,7 @@ knitr::opts_knit$set(root.dir = home_dir)
 #| message: false
 # Import data and codebook
 setwd(home_dir)
+set.seed(1017)
 annual <- read.csv(
   "./Data_Raw/CFF19_Annualized_Del1.csv",
   na.strings = c("", "N/A")
@@ -115,7 +114,8 @@ demogs$Hispanicrace <- factor(
   levels = 1:2,
   labels = c("Yes", "No")
 )
-demogs <- demogs |> select(eDWID, Gender, MutClass, Race, Hispanicrace)
+demogs <- demogs |>
+  select(eDWID, Gender, MutClass, Race, Hispanicrace, Death_year)
 annual <- left_join(annual, demogs, by = join_by(eDWID))
 # Combine insurance columns
 ins_vars <- c(paste0("insurance", 1:7), "noinsurance")
@@ -165,7 +165,7 @@ annual$Insurance <- factor(
   )
 )
 # Family income
-annual$family_income = factor(
+annual$family_income <- factor(
   annual$family_income,
   levels = 1:10,
   labels = c(
@@ -182,12 +182,12 @@ annual$family_income = factor(
   )
 )
 # Parent education
-annual$max_parent_educ = pmax(
+annual$max_parent_educ <- pmax(
   annual$mother_education,
   annual$father_education,
   na.rm = TRUE
 )
-annual$max_parent_educ = factor(
+annual$max_parent_educ <- factor(
   annual$max_parent_educ,
   levels = 1:6,
   labels = c(
@@ -199,7 +199,7 @@ annual$max_parent_educ = factor(
     "Unknown/Not applicable"
   )
 )
-annual$patient_education = factor(
+annual$patient_education <- factor(
   annual$patient_education,
   levels = 1:6,
   labels = c(
@@ -449,7 +449,7 @@ mod_df <- inner_join(
   mutate(years_to_cfrd = ReviewYear - first_cfrd) |>
   filter(years_to_cfrd <= 5 & years_to_cfrd >= -5) |>
   mutate(years_to_cfrd = factor(years_to_cfrd))
-var_label(mod_df$years_to_cfrd) <- "Years From CFRD Dx"
+var_label(mod_df$years_to_cfrd) <- "Years From CFRD Diagnosis"
 # Write data for Christine to look at
 mod_df |>
   select(
@@ -498,7 +498,6 @@ mod_df |>
   )
 # Table 1 variable list
 t1_vars <- c(
-  "eDWID",
   "Race",
   "Hispanicrace",
   "MutClass",
@@ -624,7 +623,6 @@ m <- lme(
     a1c_ogtt +
     age_dx +
     NumFEV1 +
-    Gender +
     MutClass +
     A_IsOnEnzymes +
     Insurance,
@@ -635,14 +633,14 @@ m <- lme(
   data = mod_df,
   na.action = "na.exclude"
 )
-t3 <- car::Anova(m, type = "III", contrasts = "contr.sum")
+t3 <- car::Anova(m, type = "III")
 emm <- emmeans(
   m,
   specs = ~ years_to_cfrd | a1c_ogtt,
   pbkrtest.limit = 1e5
 )
-p = ggplot(
-  data.frame(emm),
+fev_plot <- ggplot(
+  data.frame(confint(emm, adjust = "mvt")),
   aes(
     x = years_to_cfrd,
     y = emmean,
@@ -652,17 +650,14 @@ p = ggplot(
   geom_point() +
   geom_errorbar(aes(ymin = lower.CL, ymax = upper.CL), width = 0.2) +
   geom_line(aes(group = a1c_ogtt)) +
-  xlab("Years From CFRD Dx") +
+  xlab("Years From CFRD Diagnosis") +
   ylab("Estimated Mean ppFEV1") +
-  labs(
-    color = "Diagnosis Method",
-    caption = "Results are averaged over the levels of age at diagnosis, number of FEV1 measures,\n sex, mutation class, pancreatic enzyme use, and insurance status."
-  ) +
+  labs(color = "Diagnosis Method") +
   theme_bw(base_size = 15)
-p
+fev_plot
 ggsave(
   "./Dissemination/Figures/fev1_by_screen_method.png",
-  plot = p,
+  plot = fev_plot,
   width = 9,
   height = 6,
   units = "in",
@@ -677,26 +672,26 @@ The type 3 ANOVA indicates a significant interaction between time and diagnosis 
 ```{r}
 #| warning: false
 #| message: false
-summary(emm, infer = TRUE, adjust = "bonferroni")
+summary(emm, infer = TRUE, adjust = "mvt")
 ```
 
 The table above indicates the average FEV1 at a given timepoint within each group. For example, people who were diagnosed by OGTT had an estimated mean FEV1 of 73.7 at diagnosis. The "lower.CL" column indicates the lower bound of the 95% CI, and the "upper.CL" column indicates the upper bound. P values are FDR-adjusted for multiple comparisons.
 
 ```{r}
 # Create contrasts
-base = rep(0, length(emm@levels$years_to_cfrd))
-minus5 = base
-minus5[which(emm@levels$years_to_cfrd == "-5")] = 1
-minus1 = base
-minus1[which(emm@levels$years_to_cfrd == "-1")] = 1
-zero = base
-zero[which(emm@levels$years_to_cfrd == "0")] = 1
-m5 = base
-m5[which(emm@levels$years_to_cfrd == "5")] = 1
-m1 = base
-m1[which(emm@levels$years_to_cfrd == "1")] = 1
+base <- rep(0, length(emm@levels$years_to_cfrd))
+minus5 <- base
+minus5[which(emm@levels$years_to_cfrd == "-5")] <- 1
+minus1 <- base
+minus1[which(emm@levels$years_to_cfrd == "-1")] <- 1
+zero <- base
+zero[which(emm@levels$years_to_cfrd == "0")] <- 1
+m5 <- base
+m5[which(emm@levels$years_to_cfrd == "5")] <- 1
+m1 <- base
+m1[which(emm@levels$years_to_cfrd == "1")] <- 1
 # Apply them
-cont_res = contrast(
+cont_res <- contrast(
   emm,
   method = list(
     "-5 to 0 years" = zero - minus5,
@@ -705,20 +700,20 @@ cont_res = contrast(
     "0 to 5 years" = m5 - zero
   )
 )
-summary(cont_res, infer = TRUE, adjust = "bonferroni")
+summary(cont_res, infer = TRUE, adjust = "mvt")
 ```
 
 The table above indicates the average change from one timepoint to another within each group. For example, in the "neither" group, FEV1 changed by -13.46 from 5 years prior to diagnosis. P values are FDR-adjusted for multiple comparisons.
 
 ```{r}
-cont_res2 = contrast(
+cont_res2 <- contrast(
   cont_res,
   method = list(
     "-5 to 0 years vs. 0 to 5 years" = c(-1, 0, 0, 1),
     "-1 to 0 years vs. 0 to 1 years" = c(0, -1, 1, 0)
   )
 )
-summary(cont_res2, infer = TRUE, adjust = "bonferroni")
+summary(cont_res2, infer = TRUE, adjust = "mvt")
 ```
 
 This table shows a "difference of differences" that compares the changes pre-CFRD to post-CFRD diagnosis. For example, in the "neither" group, the 5 year change prior to CFRD was -13.46 and the 5 year change after diagnosis was -8.71, indicating that while lung function still decreased, the difference was 4.75 points better after diagnosis. P values are FDR-adjusted for multiple comparisons.
@@ -736,7 +731,6 @@ m <- lme(
     a1c_ogtt +
     age_dx +
     NumFVC +
-    Gender +
     MutClass +
     A_IsOnEnzymes +
     Insurance,
@@ -747,14 +741,14 @@ m <- lme(
   data = mod_df,
   na.action = "na.exclude"
 )
-t3 <- car::Anova(m, type = "III", contrasts = "contr.sum")
+t3 <- car::Anova(m, type = "III")
 emm <- emmeans(
   m,
   specs = ~ years_to_cfrd | a1c_ogtt,
   pbkrtest.limit = 1e5
 )
-p = ggplot(
-  data.frame(emm),
+fvc_plot <- ggplot(
+  data.frame(confint(emm, adjust = "mvt")),
   aes(
     x = years_to_cfrd,
     y = emmean,
@@ -764,17 +758,14 @@ p = ggplot(
   geom_point() +
   geom_errorbar(aes(ymin = lower.CL, ymax = upper.CL), width = 0.2) +
   geom_line(aes(group = a1c_ogtt)) +
-  xlab("Years From CFRD Dx") +
+  xlab("Years From CFRD Diagnosis") +
   ylab("Estimated Mean ppFVC") +
-  labs(
-    color = "Diagnosis Method",
-    caption = "Results are averaged over the levels of age at diagnosis, number of FVC measures, sex, mutation class, pancreatic enzyme use, and insurance status."
-  ) +
+  labs(color = "Diagnosis Method") +
   theme_bw(base_size = 15)
-p
+fvc_plot
 ggsave(
   "./Dissemination/Figures/fvc_by_screen_method.png",
-  plot = p,
+  plot = fvc_plot,
   width = 9,
   height = 6,
   units = "in",
@@ -789,26 +780,26 @@ The type 3 ANOVA indicates a significant interaction between time and diagnosis 
 ```{r}
 #| warning: false
 #| message: false
-summary(emm, infer = TRUE, adjust = "bonferroni")
+summary(emm, infer = TRUE, adjust = "mvt")
 ```
 
 The table above indicates the average FVC at a given timepoint within each group. For example, people who were diagnosed by OGTT had an estimated mean FVC of 83.9 at diagnosis. P values are FDR-adjusted for multiple comparisons.
 
 ```{r}
 # Create contrasts
-base = rep(0, length(emm@levels$years_to_cfrd))
-minus5 = base
-minus5[which(emm@levels$years_to_cfrd == "-5")] = 1
-minus1 = base
-minus1[which(emm@levels$years_to_cfrd == "-1")] = 1
-zero = base
-zero[which(emm@levels$years_to_cfrd == "0")] = 1
-m5 = base
-m5[which(emm@levels$years_to_cfrd == "5")] = 1
-m1 = base
-m1[which(emm@levels$years_to_cfrd == "1")] = 1
+base <- rep(0, length(emm@levels$years_to_cfrd))
+minus5 <- base
+minus5[which(emm@levels$years_to_cfrd == "-5")] <- 1
+minus1 <- base
+minus1[which(emm@levels$years_to_cfrd == "-1")] <- 1
+zero <- base
+zero[which(emm@levels$years_to_cfrd == "0")] <- 1
+m5 <- base
+m5[which(emm@levels$years_to_cfrd == "5")] <- 1
+m1 <- base
+m1[which(emm@levels$years_to_cfrd == "1")] <- 1
 # Apply them
-cont_res = contrast(
+cont_res <- contrast(
   emm,
   method = list(
     "-5 to 0 years" = zero - minus5,
@@ -817,20 +808,37 @@ cont_res = contrast(
     "0 to 5 years" = m5 - zero
   )
 )
-summary(cont_res, infer = TRUE, adjust = "bonferroni")
+summary(cont_res, infer = TRUE, adjust = "mvt")
 ```
 
 The table above indicates the average change from a given timepoint to another within each group. For example, in the "neither" group, FVC changed by -10.59 from 5 years prior to diagnosis. P values are FDR-adjusted for multiple comparisons.
 
 ```{r}
-cont_res2 = contrast(
+cont_res2 <- contrast(
   cont_res,
   method = list(
     "-5 to 0 years vs. 0 to 5 years" = c(-1, 0, 0, 1),
     "-1 to 0 years vs. 0 to 1 years" = c(0, -1, 1, 0)
   )
 )
-summary(cont_res2, infer = TRUE, adjust = "bonferroni")
+summary(cont_res2, infer = TRUE, adjust = "mvt")
 ```
 
 This table shows a "difference of differences" that compares the changes pre-CFRD to post-CFRD diagnosis. For example, in the "neither" group, the 5 year change prior to CFRD was -10.59 and the 5 year change after diagnosis was -6.19, indicating that while lung function still decreased, the difference was 4.4 points better after diagnosis. P values are FDR-adjusted for multiple comparisons.
+
+## Combined plot
+
+```{r}
+library(patchwork)
+p <- (fev_plot + theme(legend.position = "none")) +
+  (fvc_plot + theme(legend.position = "none"))
+p
+ggsave(
+  "./Dissemination/Figures/combined_plot.png",
+  plot = p,
+  width = 9,
+  height = 6,
+  units = "in",
+  dpi = 300
+)
+```
