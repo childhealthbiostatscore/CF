@@ -32,13 +32,13 @@ library(multcomp)
 library(tidyverse)
 home_dir <- switch(
   Sys.info()["sysname"],
-  "Darwin" = "/Users/tvigers/Library/CloudStorage/OneDrive-TheUniversityofColoradoDenver/Vigers/CF/Christine Chan/CF Registry",
+  "Darwin" = "/Users/tim/Library/CloudStorage/OneDrive-TheUniversityofColoradoDenver/Vigers/CF/Christine Chan/CF Registry",
   "Windows" = "C:/Users/tvigers/OneDrive - The University of Colorado Denver/Vigers/CF/Christine Chan/CF Registry",
   "Linux" = "/home/tvigers/OneDrive/Vigers/CF/Christine Chan/CF Registry"
 )
 github_dir <- switch(
   Sys.info()["sysname"],
-  "Darwin" = "/Users/timvigers/Documents/GitHub",
+  "Darwin" = "/Users/tim/Documents/GitHub",
   "Windows" = "C:/Users/tvigers/GitHub",
   "Linux" = "/home/tvigers/GitHub"
 )
@@ -201,8 +201,8 @@ roc_df <- encounter |>
     `Age Group` = cut(Age_YrEnd, breaks = c(10, 18, 30, Inf), right = F)
   )
 # Calculate BMI percentiles
-roc_df$bmi = roc_df$weight / ((roc_df$height / 100)^2)
-roc_df$bmi_perc = sds(
+roc_df$bmi <- roc_df$weight / ((roc_df$height / 100)^2)
+roc_df$bmi_perc <- sds(
   value = roc_df$bmi,
   age = roc_df$Age_YrEnd,
   sex = roc_df$Gender,
@@ -256,15 +256,15 @@ roc_df$bmi_cat <- apply(roc_df, 1, function(r) {
 })
 roc_df$bmi_cat <- relevel(roc_df$bmi_cat, ref = "Target/Goal")
 # Raw values for adults, percentiles for peds
-roc_df$bmi_adult = roc_df$bmi
-roc_df$bmi_adult[roc_df$Age_YrEnd <= 20] = NA
-roc_df$bmi_perc = roc_df$bmi_perc
-roc_df$bmi_perc[roc_df$Age_YrEnd > 20] = NA
+roc_df$bmi_adult <- roc_df$bmi
+roc_df$bmi_adult[roc_df$Age_YrEnd <= 20] <- NA
+roc_df$bmi_perc <- roc_df$bmi_perc
+roc_df$bmi_perc[roc_df$Age_YrEnd > 20] <- NA
 # Labels
-var_label(roc_df$bmi) = "BMI (all participants)"
-var_label(roc_df$bmi_perc) = "BMI percentile (age <= 20)"
-var_label(roc_df$bmi_adult) = "BMI value (age > 20)"
-var_label(roc_df$bmi_cat) = "BMI category"
+var_label(roc_df$bmi) <- "BMI (all participants)"
+var_label(roc_df$bmi_perc) <- "BMI percentile (age <= 20)"
+var_label(roc_df$bmi_adult) <- "BMI value (age > 20)"
+var_label(roc_df$bmi_cat) <- "BMI category"
 ```
 
 ```{r}
@@ -274,7 +274,7 @@ roc_plot <- function(roc_obj) {
   a <- round(as.numeric(a[1:3]), 2)
   c <- coords(roc_obj, "best")
   mod_df <- coords(roc_obj)
-  mod_df$one_m_spec = 1 - mod_df$specificity
+  mod_df$one_m_spec <- 1 - mod_df$specificity
   point_df <- mod_df[mod_df$threshold == as.numeric(c[1]), ]
   c <- round(as.numeric(c), 2)
   point_label <- paste0(
@@ -1237,6 +1237,35 @@ gt(data.frame(coords(
   )
 ))) |>
   fmt_number(decimals = 3, drop_trailing_zeros = T)
+```
+
+##### Treatment for those missed
+
+```{r}
+missed <- roc_df[which(roc_df$hgba1c < 5.5 & roc_df$cfrd == 1), ]
+missed <- missed |>
+  bind_rows(
+    missed |>
+      summarise(reviewyear = max(reviewyear, na.rm = TRUE) + 1, .by = eDWID)
+  ) |>
+  select(eDWID, reviewyear) |>
+  arrange(eDWID, reviewyear)
+missed <- left_join(
+  missed,
+  annual |> select(eDWID, reviewyear, A_hgba1c, contains("cfrd_treatment")),
+  by = join_by(eDWID, reviewyear)
+)
+missed_changes <- missed |>
+  group_by(eDWID) |>
+  summarise(
+    "Change in HbA1c" = diff(A_hgba1c),
+    "Any CFRD Treatment" = any(cfrd_treatment == 1),
+    "Dietary Change" = any(cfrd_treatment_options1 == 1),
+    "Oral Hypoglycemic Agents" = any(cfrd_treatment_options2 == 1),
+    "Intermittent Insulin" = any(cfrd_treatment_options3 == 1),
+    "Chronic Insulin" = any(cfrd_treatment_options4 == 1)
+  )
+missed_changes |> select(-eDWID) |> tbl_summary(missing_text = "Missing")
 ```
 
 ### Peds vs. Adults
