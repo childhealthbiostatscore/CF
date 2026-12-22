@@ -1458,6 +1458,19 @@ gt(data.frame(coords(
   fmt_number(decimals = 3, drop_trailing_zeros = T)
 ```
 
+###### HbA1c < 5.5 FNR
+
+```{r}
+ci.coords(
+  r,
+  x = 5.5,
+  input = "threshold",
+  ret = "fnr",
+  boot.n = 2000,
+  conf.level = 0.95
+)
+```
+
 #### Black or African American
 
 ```{r}
@@ -1520,6 +1533,19 @@ gt(data.frame(coords(
   )
 ))) |>
   fmt_number(decimals = 3, drop_trailing_zeros = T)
+```
+
+###### HbA1c < 5.5 FNR
+
+```{r}
+ci.coords(
+  r,
+  x = 5.5,
+  input = "threshold",
+  ret = "fnr",
+  boot.n = 2000,
+  conf.level = 0.95
+)
 ```
 
 #### More than one race
